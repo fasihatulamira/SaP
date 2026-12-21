@@ -4,7 +4,7 @@ Web dashboard for browsing cartography datasets (topography, land use, DTED, Sju
 
 Stack: Python / Flask, Waitress, and any **PostgreSQL 14+** database. The app talks to PostgreSQL through `DATABASE_URL` or discrete `DB_*` variables. Supabase is optional; a self-hosted PostgreSQL server works the same way.
 
-This guide is for a developer taking over `main` with their own PostgreSQL database and their own host. You do not need the previous owner's Render or Supabase accounts.
+This guide is for a developer taking over `main` and getting the project running locally with their own PostgreSQL database.
 
 ## File map
 
@@ -108,7 +108,7 @@ Install development dependencies (app packages plus pytest):
 pip install -r requirements-dev.txt
 ```
 
-Leave the virtual environment active for the remaining steps. Production servers should install `requirements.txt` only; see [Self-Hosting / Production](#self-hosting--production).
+Leave the virtual environment active for the remaining steps.
 
 ### Step 3: Create `.env` and set credentials
 
@@ -246,75 +246,3 @@ The suite mocks database access, so it does not need a live PostgreSQL connectio
 |------|--------|
 | **admin** | Full dashboard, CRUD, audit log (view/edit/delete documents) |
 | **user** | Browse, select, export — no audit log |
-
-## Self-Hosting / Production
-
-Use this section when you run the app on your own server with your own PostgreSQL database. Render is optional.
-
-### 1. Install production dependencies
-
-From the repository root, with a virtual environment active:
-
-```bash
-pip install -r requirements.txt
-```
-
-Do not install `requirements-dev.txt` on the production host unless you also want to run pytest there.
-
-### 2. Set production environment variables
-
-Create `.env` the same way as local setup, then set at least:
-
-```env
-APP_ENV=production
-SECRET_KEY=paste-a-long-random-secret-here
-DATABASE_URL=postgresql://USER:PASSWORD@HOST:5432/DBNAME
-AUTH_ENABLED=True
-AUTH_ADMIN_USERNAME=admin
-AUTH_ADMIN_PASSWORD=choose-a-strong-admin-password
-AUTH_USER_USERNAME=user
-AUTH_USER_PASSWORD=choose-a-strong-user-password
-FLASK_HOST=0.0.0.0
-FLASK_DEBUG=False
-```
-
-Required production settings:
-
-| Variable | Production value |
-|----------|------------------|
-| `APP_ENV` | `production` |
-| `SECRET_KEY` | Long random string; do not reuse the `.env.example` placeholder |
-| `DATABASE_URL` | URI for your PostgreSQL database (or the discrete `DB_*` variables) |
-| `AUTH_ADMIN_PASSWORD` / `AUTH_USER_PASSWORD` | Non-empty. Production refuses to start when `AUTH_ENABLED=True` and both passwords are empty |
-| `FLASK_HOST` | `0.0.0.0` so the process accepts connections from outside localhost |
-| `PORT` or `FLASK_PORT` | Listen port. `PORT` wins when both are set (typical on PaaS hosts). Default is `5000` |
-
-Apply the schema once on the production database (`python scripts/init_schema.py`, or the first SQL file in `supabase/migrations/`). Do not run `scripts/populate_data.py` against production.
-
-Put TLS in front of the app (a reverse proxy such as nginx or Caddy). Session cookies are marked `Secure` when `APP_ENV=production`.
-
-### 3. Start the production server
-
-```bash
-python run_production.py
-```
-
-This starts Waitress on `FLASK_HOST` and `PORT` / `FLASK_PORT`. `run_production.py` and `wsgi.py` both refuse to start when `APP_ENV=production`, `AUTH_ENABLED=True`, and both auth passwords are empty. `wsgi.py` is the WSGI entry point if you prefer another production server.
-
-Check health on the same machine (replace the port if you changed `PORT` or `FLASK_PORT`):
-
-```bash
-curl http://127.0.0.1:5000/api/health
-```
-
-A healthy response is HTTP 200:
-
-```json
-{"status": "ok", "db": "ok"}
-```
-
-HTTP 503 with `"db": "error"` means the process is up but cannot reach PostgreSQL. Recheck `DATABASE_URL` / `DB_*`, firewall rules, and that the schema step completed.
-
-### Optional: Render
-
-Render is not required. If you choose to host there, `render.yaml` is a Blueprint for branch `main`, and [docs/DEPLOY.md](docs/DEPLOY.md) has the hosted-deploy notes. Build with `pip install -r requirements.txt`, start with `python run_production.py`, and use `/api/health` as the health check.
