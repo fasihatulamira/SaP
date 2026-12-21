@@ -86,7 +86,6 @@ const DOM = {
     sjunguPageInfo: document.getElementById("sjungu-page-info"),
     sjunguSelectAll: document.getElementById("sjungu-select-all"),
     docContent: document.getElementById("doc-content"),
-    docDate: document.getElementById("doc-date"),
     btnPrint: document.getElementById("btn-print"),
     btnPdf: document.getElementById("btn-pdf"),
     btnXlsx: document.getElementById("btn-xlsx"),
@@ -95,8 +94,6 @@ const DOM = {
     btnClearSelection: document.getElementById("btn-clear-selection"),
     docTitleInput: document.getElementById("doc-title-input"),
     statusBanner: document.getElementById("status-banner"),
-    docRef: document.getElementById("doc-ref"),
-    docPageInfo: document.getElementById("doc-page-info"),
     auditModal: document.getElementById("audit-modal"),
     auditModalBackdrop: document.getElementById("audit-modal-backdrop"),
     auditModalClose: document.getElementById("audit-modal-close"),
@@ -165,12 +162,11 @@ const TABLE_CONFIG = {
         prevBtn: () => DOM.landPrev,
         nextBtn: () => DOM.landNext,
         selectAllBtn: () => DOM.landSelectAll,
-        colspan: 3,
+        colspan: 2,
         emptyMessage: "No landused categories found",
         rowLabel: (row) => `Select landused category ${row.category}`,
         columns: [
-            { value: (row) => row.category },
-            { value: (row) => row.landused_id, style: "font-weight: 600; color: var(--primary-light);" }
+            { value: (row) => row.category }
         ]
     },
     sjungu: {
@@ -204,7 +200,7 @@ const RECORD_SCHEMA = {
     landused: {
         label: "Landused",
         fields: [
-            { name: "landused_id", label: "Landused ID", type: "number", required: true, primaryKey: true },
+            { name: "landused_id", label: "Landused ID", type: "number", required: false, primaryKey: true, hideOnAdd: true, readOnlyOnEdit: true },
             { name: "category", label: "Category", type: "text", required: true }
         ]
     },
@@ -450,7 +446,6 @@ document.addEventListener("DOMContentLoaded", () => {
     fetchFilters();
     fetchCategoryRecords("topography");
     setupEventListeners();
-    updateDocDate();
     renderDocumentPreview();
 });
 
@@ -469,12 +464,14 @@ async function fetchCurrentUser() {
 const LIST_SORT = {
     topography: (a, b) => String(a.sheetNum).localeCompare(String(b.sheetNum)),
     dted: (a, b) => String(a.id_name).localeCompare(String(b.id_name)),
-    landused: (a, b) => Number(a.landused_id) - Number(b.landused_id),
     sjungu: (a, b) => String(a.sheetNum).localeCompare(String(b.sheetNum))
 };
 
 function getSelectedSorted(category) {
     const items = Array.from(state.selected[category].values());
+    if (category === "landused") {
+        return items.map((row, idx) => ({ ...row, landused_id: idx + 1 }));
+    }
     const sorter = LIST_SORT[category];
     if (!sorter) return items;
     return items.sort(sorter);
@@ -718,10 +715,6 @@ async function buildPreviewPdfBlob(filename) {
 
     try {
         const pdf = await html2pdf().set(opt).from(element).toPdf().get("pdf");
-        const totalPages = pdf.internal.getNumberOfPages();
-        if (DOM.docPageInfo) {
-            DOM.docPageInfo.textContent = `Page 1 of ${totalPages}`;
-        }
         return { pdf, blob: pdf.output("blob") };
     } finally {
         setPdfCaptureMode(false);
@@ -927,31 +920,11 @@ function generateReportRef() {
     return `LM-${year}-${stamp}${suffix}`;
 }
 
-function estimatePageCount(selectedTopo, selectedDted, selectedLand, selectedSjungu) {
-    const rowCount = selectedTopo.length + selectedSjungu.length + selectedLand.length + selectedDted.length;
-    const sectionCount = [
-        selectedTopo.length + selectedSjungu.length,
-        selectedLand.length,
-        selectedDted.length
-    ].filter((n) => n > 0).length;
-
-    const totalRows = rowCount + sectionCount;
-    const rowsPerPage = 22;
-    return Math.max(1, Math.ceil(totalRows / rowsPerPage));
-}
-
-function updateDocumentMetadata(selectedTopo, selectedDted, selectedLand, selectedSjungu) {
+function ensureReportRef() {
     if (!state.reportRef) {
         state.reportRef = generateReportRef();
         saveSelectionsToSession();
         recordAudit("create_report");
-    }
-    if (DOM.docRef) {
-        DOM.docRef.textContent = state.reportRef;
-    }
-    if (DOM.docPageInfo) {
-        const totalPages = estimatePageCount(selectedTopo, selectedDted, selectedLand, selectedSjungu);
-        DOM.docPageInfo.textContent = `Page 1 of ${totalPages}`;
     }
 }
 
@@ -982,12 +955,10 @@ function renderDocumentPreview() {
         DOM.btnPdf.disabled = true;
         if (DOM.btnXlsx) DOM.btnXlsx.disabled = true;
         if (DOM.btnDocx) DOM.btnDocx.disabled = true;
-        if (DOM.docRef) DOM.docRef.textContent = "—";
-        if (DOM.docPageInfo) DOM.docPageInfo.textContent = "Page 1 of 1";
         return;
     }
 
-    updateDocumentMetadata(selectedTopo, selectedDted, selectedLand, selectedSjungu);
+    ensureReportRef();
 
     DOM.btnClearSelection.disabled = false;
     DOM.btnPrint.disabled = false;
@@ -1076,7 +1047,7 @@ function renderDocumentPreview() {
                         ${selectedLand.map((row, idx) => `
                             <tr>
                                 <td class="doc-input-text">${idx + 1}</td>
-                                <td class="doc-input-text">${escapeHtml(row.category)}</td>
+                                <td class="doc-input-text doc-cell-left">${escapeHtml(row.category)}</td>
                                 <td class="doc-input-text">${escapeHtml(row.landused_id)}</td>
                             </tr>
                         `).join("")}
@@ -1111,7 +1082,7 @@ function renderDocumentPreview() {
                         ${selectedDted.map((row, idx) => `
                             <tr>
                                 <td class="doc-input-text">${idx + 1}</td>
-                                <td class="doc-input-text">${escapeHtml(row.id_name)}</td>
+                                <td class="doc-input-text doc-cell-left">${escapeHtml(row.id_name)}</td>
                                 <td class="doc-input-text">${escapeHtml(row.level)}</td>
                             </tr>
                         `).join("")}
@@ -1829,11 +1800,4 @@ function debounce(func, wait) {
         clearTimeout(timeout);
         timeout = setTimeout(later, wait);
     };
-}
-
-function updateDocDate() {
-    if (!DOM.docDate) return;
-    const today = new Date();
-    const options = { year: "numeric", month: "long", day: "numeric" };
-    DOM.docDate.textContent = today.toLocaleDateString("en-US", options);
 }
