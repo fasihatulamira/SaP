@@ -15,10 +15,13 @@ venv/
 ENV/
 env/
 
-# Node tooling (Cursor Playwright MCP etc. — not part of the Flask app)
+# Node tooling (not part of the Flask app)
 node_modules/
 package.json
 package-lock.json
+
+# Personal editor / agent config
+.cursor/
 
 # OS / editor
 .DS_Store

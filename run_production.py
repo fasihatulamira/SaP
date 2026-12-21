@@ -1,10 +1,22 @@
 """Run the application with the Waitress production WSGI server."""
 import logging
+import sys
 
 from waitress import serve
 
-from app import app
 from config import Config
+
+try:
+    Config.validate_production_auth()
+except RuntimeError as exc:
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
+    )
+    logging.getLogger(__name__).error("%s", exc)
+    sys.exit(1)
+
+from app import app  # noqa: E402  — after production auth guard
 
 logging.basicConfig(
     level=logging.INFO,

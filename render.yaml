@@ -1,7 +1,7 @@
-# Render Blueprint — GIS Info (Supabase / PostgreSQL branch)
-# Deploy from branch `supabase` so production (main + Aiven MySQL) is unchanged.
-# Dashboard: New → Blueprint → connect repo → select branch `supabase`
-# Expected URL: https://gis-info-supabase.onrender.com
+# Render Blueprint — GIS Info (Flask + Supabase PostgreSQL)
+# Deploy from branch `main`.
+# Dashboard: New → Blueprint → connect repo → select branch `main`
+# Live URL: https://gis-info-supabase.onrender.com
 
 services:
   - type: web
