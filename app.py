@@ -6,6 +6,7 @@ from flask import Flask, jsonify, render_template, request, send_file
 from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from psycopg2 import errors as pg_errors
+from werkzeug.middleware.proxy_fix import ProxyFix
 
 import database
 from database import (
@@ -49,6 +50,11 @@ app = Flask(__name__)
 app.config.from_object(Config)
 app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(minutes=Config.SESSION_LIFETIME_MINUTES)
 app.config["MAX_CONTENT_LENGTH"] = MAX_AUDIT_DOCUMENT_BYTES + (1 * 1024 * 1024)
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = Config.is_production()
+# Render terminates TLS at the reverse proxy; trust one hop of forwarded headers.
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
 limiter = Limiter(
     key_func=get_remote_address,
@@ -57,7 +63,7 @@ limiter = Limiter(
     storage_uri="memory://",
 )
 
-register_auth_routes(app)
+register_auth_routes(app, limiter=limiter)
 
 # Do not block startup on a cold/sleeping managed DB.
 # Tables are ensured lazily on the first authenticated data request.
@@ -71,18 +77,15 @@ def _skip_rate_limit_for_static():
 @app.route("/api/health", methods=["GET"])
 @limiter.exempt
 def health():
-    """Public health + DB connectivity check (no secrets)."""
-    info = database.db_status()
+    """Public health + DB connectivity check. Does not expose connection details."""
     try:
         with database.get_db_cursor() as cursor:
             cursor.execute("SELECT 1")
             cursor.fetchone()
-        info["db"] = "ok"
-        return jsonify(info), 200
-    except Exception as exc:
-        info["db"] = "error"
-        info["db_error"] = str(exc)[:300]
-        return jsonify(info), 503
+        return jsonify({"status": "ok", "db": "ok"}), 200
+    except Exception:
+        logger.exception("Health check failed")
+        return jsonify({"status": "error", "db": "error"}), 503
 
 
 def _parse_pagination():
@@ -234,11 +237,10 @@ def get_category_records(category):
             )
 
         return jsonify(result)
-    except Exception as exc:
+    except Exception:
         logger.exception("Failed to fetch records for category: %s", category)
         return jsonify({
-            "error": "Database unavailable. Check DATABASE_URL / Supabase and retry.",
-            "detail": str(exc)[:200],
+            "error": "Database unavailable. Please try again later.",
         }), 503
 
 
@@ -388,8 +390,15 @@ def delete_category_record(category, record_id):
 @limiter.limit("30 per minute")
 def list_audit_logs():
     """Return recent audit log entries (admin only)."""
+    raw_limit = request.args.get("limit", "50")
     try:
-        limit = request.args.get("limit", 50)
+        limit = int(raw_limit)
+    except (TypeError, ValueError):
+        return jsonify({"error": "limit must be an integer."}), 400
+    if limit < 1:
+        return jsonify({"error": "limit must be a positive integer."}), 400
+
+    try:
         logs = database.get_audit_logs(limit=limit)
         return jsonify({"items": logs})
     except Exception:

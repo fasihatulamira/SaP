@@ -61,7 +61,7 @@ def admin_required(view):
     return wrapped
 
 
-def register_auth_routes(app):
+def register_auth_routes(app, limiter=None):
     """Register login and logout routes."""
 
     @app.route("/login", methods=["GET", "POST"])
@@ -93,6 +93,12 @@ def register_auth_routes(app):
             error = "Invalid username or password."
 
         return render_template("login.html", error=error)
+
+    if limiter is not None:
+        app.view_functions["login"] = limiter.limit(
+            Config.RATE_LIMIT_LOGIN,
+            methods=["POST"],
+        )(app.view_functions["login"])
 
     @app.route("/logout", methods=["POST"])
     def logout():

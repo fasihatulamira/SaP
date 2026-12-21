@@ -30,17 +30,43 @@ class Config:
 
     RATE_LIMIT_ENABLED = _env_bool("RATE_LIMIT_ENABLED", "True")
     RATE_LIMIT_DEFAULT = os.getenv("RATE_LIMIT_DEFAULT", "120 per minute")
+    RATE_LIMIT_LOGIN = os.getenv("RATE_LIMIT_LOGIN", "10 per minute")
 
     SESSION_LIFETIME_MINUTES = int(os.getenv("SESSION_LIFETIME_MINUTES", "30"))
 
     ROLES = ("admin", "user")
 
     @classmethod
+    def is_production(cls):
+        return str(cls.APP_ENV).strip().lower() == "production"
+
+    @classmethod
+    def has_auth_passwords(cls):
+        return bool(cls.AUTH_ADMIN_PASSWORD or cls.AUTH_USER_PASSWORD)
+
+    @classmethod
     def is_auth_required(cls):
-        """Auth is required when enabled and at least one password is configured."""
+        """Require login when auth is enabled and credentials exist.
+
+        Local development may skip auth when passwords are unset. Production
+        fails closed: AUTH_ENABLED without passwords still requires login and
+        never grants open admin access.
+        """
         if not cls.AUTH_ENABLED:
             return False
-        return bool(cls.AUTH_ADMIN_PASSWORD or cls.AUTH_USER_PASSWORD)
+        if cls.has_auth_passwords():
+            return True
+        return cls.is_production()
+
+    @classmethod
+    def validate_production_auth(cls):
+        """Refuse to boot production when auth is enabled without passwords."""
+        if cls.is_production() and cls.AUTH_ENABLED and not cls.has_auth_passwords():
+            raise RuntimeError(
+                "AUTH_ENABLED is True in production but AUTH_ADMIN_PASSWORD "
+                "and AUTH_USER_PASSWORD are empty. Set at least one password "
+                "before starting the app."
+            )
 
     @classmethod
     def user_credentials(cls):

@@ -1,5 +1,36 @@
 # Decision Log
 
+## 2026-12-21 — Handover cleanup and small security fixes
+
+### Decision
+Level 1 repo cleanup plus CI and small security/reliability fixes on `main`, without splitting `app.py` or changing live Render service identity (`gis-info-supabase`, `branch: main`).
+
+### Why
+Handover to another developer. GitHub CI failed on every push because bare `pytest` does not put the repo root on `sys.path`. Public health/503 responses leaked DB connection details. Auth could silently disable itself when passwords were empty.
+
+### Layout
+- Moved `init_schema.py` and `populate_data.py` to `scripts/`
+- Moved `DEPLOYMENT_SUPABASE.md` → `docs/DEPLOY.md` and `DECISION_LOG.md` → `docs/DECISION_LOG.md`
+- Removed `copy_local_to_supabase.py`, `DEPLOYMENT.md`, `schema_postgres.sql`, `static/img/map-bg.svg`, `.cursor/mcp.json`, `.cursor/rules/ai-council.mdc`
+- `supabase/migrations/` remains the schema source of truth
+- Split `requirements-dev.txt` so production/`render.yaml` stay on `requirements.txt`
+
+### Security
+- Production refuses to start when `AUTH_ENABLED=True` and passwords are empty; request path also fails closed
+- `/api/health` and record 503 responses no longer return host/port/database/exception text
+- Session cookies: HttpOnly, SameSite=Lax, Secure in production
+- ProxyFix for Render; `/login` POST rate limit
+- Audit `limit` returns 400 on invalid input
+- `database.py` connect retries use logging
+
+### QA
+- **PASS** `python -m pytest -v` — 55 tests
+- **PASS** bare `pytest` after `pytest.ini` `pythonpath = .`
+- **PASS** `app.py` / `wsgi.py` / `run_production.py` import; production boot refuses empty auth passwords (`config.py` `validate_production_auth`, `run_production.py`, `wsgi.py`)
+- **PASS** `/api/health` returns only `status` + `db` (`app.py` health handler)
+- **PASS** audit `limit=abc` → 400 (`app.py` `list_audit_logs`)
+- Live Render `/api/health` was already 503 before this change (DB tenant lookup failed); this PR does not change `DATABASE_URL` handling
+
 ## 2026-08-26 — Remove Lark + MySQL schema from supabase branch
 
 ### Decision

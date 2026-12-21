@@ -1,4 +1,5 @@
 import json
+import logging
 import os
 import time
 from contextlib import contextmanager
@@ -9,6 +10,8 @@ from psycopg2.extras import RealDictCursor
 from dotenv import load_dotenv
 
 load_dotenv()
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_LIMIT = 10
 MAX_LIMIT = 100
@@ -104,7 +107,12 @@ def get_connection():
             return conn
         except Exception as exc:
             last_error = exc
-            print(f"DB connect attempt {attempt}/{_CONNECT_RETRIES} failed: {exc}")
+            logger.warning(
+                "DB connect attempt %s/%s failed: %s",
+                attempt,
+                _CONNECT_RETRIES,
+                exc,
+            )
             if attempt < _CONNECT_RETRIES:
                 time.sleep(_CONNECT_RETRY_SLEEP_SEC * attempt)
     raise PGError(f"Unable to connect to PostgreSQL after {_CONNECT_RETRIES} attempts: {last_error}")

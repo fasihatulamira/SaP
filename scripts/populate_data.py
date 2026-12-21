@@ -1,14 +1,28 @@
 """Seed LISTMAP tables when empty. Safe to re-run (skips non-empty tables).
 
-Uses the configured PostgreSQL / Supabase connection from DATABASE_URL or DB_*.
+WARNING: Do not run this script against production. It inserts demo seed rows
+into empty tables and is intended for local or staging databases only.
+
+Uses the configured PostgreSQL / Supabase connection from DATABASE_URL,
+SUPABASE_DB_URL, or discrete Postgres DB_* variables.
+
+Run from the repository root:
+
+    python scripts/populate_data.py
 """
+import os
 import sys
+from pathlib import Path
 
 from dotenv import load_dotenv
 
-load_dotenv()
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 
-import database  # noqa: E402  — after dotenv
+load_dotenv(ROOT / ".env")
+
+import database  # noqa: E402  — after dotenv and sys.path
 
 LANDUSE_SEED_DATA = [
     (1, "HUTAN"),
@@ -102,9 +116,25 @@ def populate_database():
     print("Seed complete.")
 
 
-if __name__ == "__main__":
+def main():
+    app_env = os.getenv("APP_ENV", "development").strip().lower()
+    print(
+        "WARNING: populate_data.py inserts demo seed rows. "
+        "Do not run this script against production."
+    )
+    if app_env == "production":
+        print(
+            "Refusing to seed because APP_ENV=production. "
+            "Use a local or staging database instead.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
     try:
         populate_database()
     except Exception as exc:
         print(f"Database population error: {exc}", file=sys.stderr)
         sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

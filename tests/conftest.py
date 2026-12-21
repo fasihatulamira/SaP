@@ -4,7 +4,7 @@ from unittest.mock import patch
 
 @pytest.fixture(autouse=True)
 def _skip_db_schema_setup():
-    """Tests mock DB calls; avoid real PostgreSQL/MySQL connect on ensure_schema_ready."""
+    """Tests mock DB calls; avoid real PostgreSQL connect on ensure_schema_ready."""
     with patch("database.ensure_schema_ready"):
         yield
 
@@ -14,6 +14,7 @@ def app():
     from app import app as flask_app
     from config import Config
 
+    Config.APP_ENV = "development"
     Config.AUTH_ENABLED = True
     Config.AUTH_ADMIN_USERNAME = "testadmin"
     Config.AUTH_ADMIN_PASSWORD = "testpass"
